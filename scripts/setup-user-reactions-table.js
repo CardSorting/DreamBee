@@ -1,5 +1,5 @@
 require('dotenv').config({ path: '.env.local' })
-const { DynamoDBClient, CreateTableCommand, DescribeTableCommand } = require('@aws-sdk/client-dynamodb')
+const { DynamoDBClient, CreateTableCommand, DescribeTableCommand, DeleteTableCommand } = require('@aws-sdk/client-dynamodb')
 
 const client = new DynamoDBClient({
   region: process.env.AWS_REGION,
@@ -22,25 +22,34 @@ async function tableExists(tableName) {
   }
 }
 
+async function deleteTableIfExists(tableName) {
+  const exists = await tableExists(tableName)
+  if (exists) {
+    console.log(`Deleting existing ${tableName} table...`)
+    const command = new DeleteTableCommand({ TableName: tableName })
+    await client.send(command)
+    console.log('Waiting for table deletion...')
+    await new Promise(resolve => setTimeout(resolve, 10000)) // Wait for table deletion
+  }
+}
+
 async function createUserReactionsTable() {
   try {
-    // Check if table exists
-    const exists = await tableExists('UserReactions')
-    if (exists) {
-      console.log('UserReactions table already exists')
-      return
-    }
+    const tableName = 'UserReactions'
+    
+    // Delete existing table to update schema
+    await deleteTableIfExists(tableName)
 
     console.log('Creating UserReactions table...')
     const params = {
-      TableName: 'UserReactions',
+      TableName: tableName,
       KeySchema: [
-        { AttributeName: 'userId', KeyType: 'HASH' },
-        { AttributeName: 'dialogueId', KeyType: 'RANGE' }
+        { AttributeName: 'pk', KeyType: 'HASH' },
+        { AttributeName: 'sk', KeyType: 'RANGE' }
       ],
       AttributeDefinitions: [
-        { AttributeName: 'userId', AttributeType: 'S' },
-        { AttributeName: 'dialogueId', AttributeType: 'S' }
+        { AttributeName: 'pk', AttributeType: 'S' },
+        { AttributeName: 'sk', AttributeType: 'S' }
       ],
       ProvisionedThroughput: {
         ReadCapacityUnits: 5,
